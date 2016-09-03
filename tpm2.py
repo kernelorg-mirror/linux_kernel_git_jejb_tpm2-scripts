@@ -4,6 +4,7 @@ import socket
 import struct
 import sys
 import unittest
+from fcntl import ioctl
 
 
 TPM2_ST_NO_SESSIONS = 0x8001
@@ -408,11 +409,17 @@ class Simulator:
 
 class Client:
     FLAG_DEBUG = 0x01
+    FLAG_SPACE = 0x02
+    TPM_IOC_NEW_SPACE = 0xa200
 
     def __init__(self, flags = 0, simulator = None):
         self.flags = flags
         self.simulator = simulator
-        self.tpm = open('/dev/tpm0', 'r+b')
+
+        if (self.flags & Client.FLAG_SPACE) == 0:
+            self.tpm = open('/dev/tpm0', 'r+b')
+        else:
+            self.tpm = open('/dev/tpms0', 'r+b')
 
     def close(self):
         self.tpm.close()
