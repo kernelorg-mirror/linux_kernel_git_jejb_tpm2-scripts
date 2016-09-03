@@ -41,6 +41,7 @@ class SmokeTest(unittest.TestCase):
 
     def tearDown(self):
         self.client.flush_context(self.root_key)
+        self.client.close()
 
     def test_seal_with_auth(self):
         data = 'X' * 64

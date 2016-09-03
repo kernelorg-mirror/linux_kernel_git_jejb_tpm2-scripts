@@ -461,15 +461,17 @@ class Client:
     def __init__(self, flags = 0, simulator = None):
         self.flags = flags
         self.simulator = simulator
+        self.tpm = open('/dev/tpm0', 'r+b')
+
+    def close(self):
+        self.tpm.close()
 
     def send_cmd(self, cmd):
         if self.simulator:
             rsp = self.simulator.send_cmd(cmd)
         else:
-            f = open('/dev/tpm0', 'r+b')
-            f.write(cmd)
-            rsp = f.read()
-            f.close()
+            self.tpm.write(cmd)
+            rsp = self.tpm.read()
 
         if (self.flags & Client.FLAG_DEBUG) != 0:
             sys.stderr.write('cmd' + os.linesep)
