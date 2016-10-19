@@ -271,13 +271,13 @@ class ProtocolError(Exception):
         self.rsp = rsp
 
         if (rc & RC_FMT1) == RC_FMT1:
-            self.name = TPM2_FMT1_ERRORS[rc & 0x3f]
+            self.name = TPM2_FMT1_ERRORS.get(rc & 0x3f, "TPM_RC_UNKNOWN")
         elif (rc & RC_WARN) == RC_WARN:
-            self.name = TPM2_WARN_ERRORS[rc & 0x7f]
+            self.name = TPM2_WARN_ERRORS.get(rc & 0x7f, "TPM_RC_UNKNOWN")
         elif (rc & RC_VER1) == RC_VER1:
-            self.name = TPM2_VER1_ERRORS[rc & 0x7f]
+            self.name = TPM2_VER1_ERRORS.get(rc & 0x7f, "TPM_RC_UNKNOWN")
         else:
-            self.name = TPM2_VER0_ERRORS[rc & 0x7f]
+            self.name = TPM2_VER0_ERRORS.get(rc & 0x7f, "TPM_RC_UNKNOWN")
 
     def __str__(self):
         return '%s: cc=0x%08x, rc=0x%08x' % (self.name, self.cc, self.rc)
