@@ -214,10 +214,9 @@ class UnknownPCRBankError(Exception):
 
 
 class ProtocolError(Exception):
-    def __init__(self, cc, rc, rsp):
+    def __init__(self, cc, rc):
         self.cc = cc
         self.rc = rc
-        self.rsp = rsp
 
         if (rc & RC_FMT1) == RC_FMT1:
             self.name = TPM2_FMT1_ERRORS.get(rc & 0x3f, "TPM_RC_UNKNOWN")
@@ -229,7 +228,10 @@ class ProtocolError(Exception):
             self.name = TPM2_VER0_ERRORS.get(rc & 0x7f, "TPM_RC_UNKNOWN")
 
     def __str__(self):
-        return '%s: cc=0x%08x, rc=0x%08x' % (self.name, self.cc, self.rc)
+        if self.cc:
+            return '%s: cc=0x%08x, rc=0x%08x' % (self.name, self.cc, self.rc)
+        else:
+            return '%s: rc=0x%08x' % (self.name, self.rc)
 
 
 class AuthCommand(object):
@@ -431,7 +433,7 @@ class Client:
         rc = struct.unpack('>I', rsp[6:10])[0]
         if rc != 0:
             cc = struct.unpack('>I', cmd[6:10])[0]
-            raise ProtocolError(cc, rc, rsp)
+            raise ProtocolError(cc, rc)
 
         return rsp
 
