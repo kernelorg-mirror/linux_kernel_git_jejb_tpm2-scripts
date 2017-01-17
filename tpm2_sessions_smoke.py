@@ -9,7 +9,7 @@ import logging
 import tss2
 
 pwd1 = "wibble"
-
+pwd2 = "newpassword"
 
 class SessionTest(unittest.TestCase):
     def setUp(self):
@@ -31,7 +31,7 @@ class SessionTest(unittest.TestCase):
                 raise e
         return ha
 
-    def test_handle_clearing(self):
+    def test_handle_flush_on_space_close(self):
         i = self.open_handles()
         print "Ran out of handles at %d" %len(i)
         self.c.close()
@@ -52,19 +52,33 @@ class SessionTest(unittest.TestCase):
 
     def test_session_consumption(self):
         self.c.read_public(self.c.SRK)
+        # authorization hmac session
         hmac = self.c.start_session(tpm2.TPM2_SE_HMAC)
+        # parameter encryption session
         enc = self.c.start_session(tpm2.TPM2_SE_HMAC, self.c.SRK)
+        # fill all remaing handles
         i = self.open_handles()
         # create rsa key continuing both hmac and encryption sessions
-        k = self.c.create_rsa(self.c.SRK, pwd1, hmac, 1, enc, 1)
+        self.c.create_rsa(self.c.SRK, pwd1, hmac, 1, enc, 1)
         # should be no handles left
         i = self.open_handles()
         self.assertEqual(len(i),0)
-        k = self.c.create_rsa(self.c.SRK, pwd1, hmac, 0, enc, 0)
-        # now should be two handles left
+        # now create rsa key continuing hmac and consuming encryption
+        k = self.c.create_rsa(self.c.SRK, pwd1, hmac, 1, enc, 0)
+        # now should be one handle remaining
         i = self.open_handles()
-        self.assertEqual(len(i),2)
+        self.assertEqual(len(i),1)
+        self.c.flush_context(i[0])
+        # check the hmac continuation actually works
         k = self.c.load(self.c.SRK, k.outPrivate, k.outPublic, None)
+        print "Loaded key at handle %x" %k
+        # and finally verify with an authenticated encrypted operation
+        # consuming both handles
+        enc = self.c.start_session(tpm2.TPM2_SE_HMAC, k)
+        self.c.change_auth(self.c.SRK, k, pwd1, pwd2, hmac, 0, enc, 0)
+        i = self.open_handles()
+        self.assertEqual(len(i), 2)
+        
         
 
 

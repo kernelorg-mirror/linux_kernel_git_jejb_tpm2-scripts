@@ -117,6 +117,14 @@ class Load_Out(ctypes.Structure):
     _fields_ = [("objectHandle", ctypes.c_uint32),
                 ("name", TPM2B_NONCE)]
 
+class ObjectChangeAuth_In(ctypes.Structure):
+    _fields_ = [("objectHandle", ctypes.c_uint32),
+                ("parentHandle", ctypes.c_uint32),
+                ("newAuth", TPM2B_NONCE)]
+
+class ObjectChangeAuth_Out(ctypes.Structure):
+    _fields_ = [("outPrivate", TPM2B_PRIVATE)]
+
 class tpm_error(Exception):
 
     def __init__(self, rc):
@@ -197,8 +205,10 @@ class Client:
 
         inp.parentHandle = parent
         if (auth != None):
-            inp.inSensitive.sensitive.userAuth.b = ctypes.c_ubyte_Array_128(auth)
-            inp.inSensitive.sensitive.userAuth.s = strlen(auth)
+            lenauth = len(auth)
+            print "AUTh len is %d" %lenauth
+            inp.inSensitive.sensitive.userAuth.b[0:lenauth] = bytearray(auth)
+            inp.inSensitive.sensitive.userAuth.s = lenauth
         inp.inPublic.publicArea.Type = tpm2.TPM2_ALG_RSA
         inp.inPublic.publicArea.nameAlg = tpm2.TPM2_ALG_SHA256
         inp.inPublic.publicArea.objectAttributes = tpm2.TPMA_OBJECT_NODA | tpm2.TPMA_OBJECT_DECRYPT | tpm2.TPMA_OBJECT_USERWITHAUTH | tpm2.TPMA_OBJECT_SENSITIVEDATAORIGIN
@@ -231,3 +241,20 @@ class Client:
                          tpm2.TPM2_RH_NULL, None, 0);
 
         return out.objectHandle
+
+    def change_auth(self, parent, handle, oldauth, newauth, hmacSession = tpm2.TPM2_RS_PW, hmacCont = 0, encSession = tpm2.TPM2_RH_NULL, encCont = 0):
+        inp = ObjectChangeAuth_In()
+        out = ObjectChangeAuth_Out()
+
+        inp.parentHandle = parent
+        inp.objectHandle = handle
+        inp.newAuth.b[0:len(newauth)] = bytearray(newauth)
+        inp.newAuth.s = len(newauth)
+
+        self.TSS_Execute(ctypes.byref(out), ctypes.byref(inp), None,
+                         tpm2.TPM2_CC_OBJECT_CHANGE_AUTH,
+                         hmacSession, oldauth, hmacCont,
+                         encSession, None, encCont | 0x20,
+                         tpm2.TPM2_RH_NULL, None, 0)
+
+        return out.outPrivate
