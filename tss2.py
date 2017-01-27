@@ -64,7 +64,16 @@ class TPM2B_SENSITIVE_CREATE(ctypes.Structure):
 class TPM2B_PRIVATE(ctypes.Structure):
     _fields_ = [("size", ctypes.c_uint16),
                 ("buffer", ctypes.c_uint8 * 1166)]
-    
+
+class TPM2B_CONTEXT_DATA(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint16),
+                ("buffer", ctypes.c_uint8 * 2048)]
+
+class TPMS_CONTEXT(ctypes.Structure):
+    _fields_ = [("sequence", ctypes.c_uint64),
+                ("savedHandle", ctypes.c_uint32),
+                ("hierarchy", ctypes.c_uint32),
+                ("contextBlob", TPM2B_CONTEXT_DATA)]
 
 class StartAuthSession_In(ctypes.Structure):
     _fields_ = [("tpmKey", ctypes.c_uint32),
@@ -125,9 +134,15 @@ class ObjectChangeAuth_In(ctypes.Structure):
 class ObjectChangeAuth_Out(ctypes.Structure):
     _fields_ = [("outPrivate", TPM2B_PRIVATE)]
 
+class ContextSave_In(ctypes.Structure):
+    _fields_ = [("saveHandle", ctypes.c_uint32)]
+
 class tpm_error(Exception):
 
     def __init__(self, rc):
+        self.raw_rc = rc
+        if ((rc & 0x80) == 0x80):         # RC_FMT1
+            rc = rc & 0xbf
         self.rc = rc
 
     def __str__(self):
@@ -136,7 +151,7 @@ class tpm_error(Exception):
         num = ctypes.c_char_p()
         lib.TSS_ResponseCode_toString(ctypes.byref(msg),
                                       ctypes.byref(submsg),
-                                      ctypes.byref(num), self.rc);
+                                      ctypes.byref(num), self.raw_rc);
         return "%s%s%s" % (msg.value, submsg.value, num.value)
 
 class Client:
@@ -150,12 +165,8 @@ class Client:
         # we need the public area in the context for salted parameter encryption
         self.read_public(self.SRK)
 
-        print self.ctx
-
     def close(self):
         lib.TSS_Delete(self.ctx)
-        print "closed"
-        print self.ctx
 
     def TSS_Execute(self, out, inp, extra, ordinal, *sessions):
         rc = lib.TSS_Execute(self.ctx, out, inp,
@@ -206,7 +217,6 @@ class Client:
         inp.parentHandle = parent
         if (auth != None):
             lenauth = len(auth)
-            print "AUTh len is %d" %lenauth
             inp.inSensitive.sensitive.userAuth.b[0:lenauth] = bytearray(auth)
             inp.inSensitive.sensitive.userAuth.s = lenauth
         inp.inPublic.publicArea.Type = tpm2.TPM2_ALG_RSA
@@ -258,3 +268,24 @@ class Client:
                          tpm2.TPM2_RH_NULL, None, 0)
 
         return out.outPrivate
+
+    def context_save(self, handle):
+        inp = ContextSave_In()
+        out = TPMS_CONTEXT()
+
+        inp.saveHandle = handle
+
+        self.TSS_Execute(ctypes.byref(out), ctypes.byref(inp), None,
+                         tpm2.TPM2_CC_CONTEXT_SAVE,
+                         tpm2.TPM2_RH_NULL, None, 0)
+
+        return out
+
+    def context_load(self, inp):
+        out = ContextSave_In()
+
+        self.TSS_Execute(ctypes.byref(out), ctypes.byref(inp), None,
+                         tpm2.TPM2_CC_CONTEXT_LOAD,
+                         tpm2.TPM2_RH_NULL, None, 0)
+
+        return out.saveHandle
